@@ -1,9 +1,10 @@
 import uuid
 
-from sqlalchemy import select
+from sqlalchemy import select, update
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.modules.documents.models.document_model import Document
+from app.modules.documents.models.document_status import DocumentStatus
 
 
 class DocumentRepository:
@@ -36,6 +37,28 @@ class DocumentRepository:
             .offset(offset)
         )
         return list(result.scalars().all())
+
+    async def claim_for_processing(
+        self, document_id: uuid.UUID, user_id: uuid.UUID
+    ) -> Document | None:
+        """Atomically move an `uploaded` document to `processing`.
+
+        Single UPDATE ... WHERE status = 'uploaded' so two workers holding
+        copies of the same event cannot both start the pipeline: the second
+        blocks on the row lock, re-checks the status, and gets None. None also
+        covers a missing row and any other status.
+        """
+        result = await self.db.execute(
+            update(Document)
+            .where(
+                Document.id == document_id,
+                Document.user_id == user_id,
+                Document.status == DocumentStatus.UPLOADED.value,
+            )
+            .values(status=DocumentStatus.PROCESSING.value)
+            .returning(Document)
+        )
+        return result.scalar_one_or_none()
 
     async def update(self, document: Document) -> Document:
         await self.db.flush()

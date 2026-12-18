@@ -1,13 +1,19 @@
+import asyncio
 import tempfile
+import time
 import uuid
 from pathlib import Path
 from unittest.mock import AsyncMock, MagicMock, patch
 
 import pytest
+from sqlalchemy import delete, func, select
+from sqlalchemy.ext.asyncio import async_sessionmaker
 
 from app.core.queue.events import DocumentEvent, DocumentEventType
+from app.modules.documents.models.document_chunk_model import DocumentChunk
 from app.modules.documents.models.document_model import Document
 from app.modules.documents.services.docling_parser import ParsedChunk, ParsedDocument
+from app.modules.user.models.user_model import User
 from app.worker import document_worker
 from app.worker.document_worker import (
     MAX_ATTEMPTS,
@@ -37,7 +43,7 @@ async def test_process_document_success():
         file_size=1024,
         file_type="application/pdf",
         storage_key=f"{user_id}/db-key.pdf",
-        status="uploaded",
+        status="processing",  # as returned by the claim
     )
 
     mock_parsed_doc = ParsedDocument(
@@ -69,7 +75,7 @@ async def test_process_document_success():
     mock_session = AsyncMock()
 
     mock_doc_repo = AsyncMock()
-    mock_doc_repo.get_by_id.return_value = mock_doc
+    mock_doc_repo.claim_for_processing.return_value = mock_doc
     mock_doc_repo.update.return_value = mock_doc
 
     mock_chunk_repo = AsyncMock()
@@ -96,7 +102,7 @@ async def test_process_document_success():
     ) as mock_gen_embeds:
         await process_document(event)
 
-        mock_doc_repo.get_by_id.assert_called_once_with(doc_id, user_id)
+        mock_doc_repo.claim_for_processing.assert_called_once_with(doc_id, user_id)
         mock_download.assert_called_once()
         assert mock_download.call_args[0][0] == f"{user_id}/db-key.pdf"
         mock_gen_embeds.assert_called_once_with(["Chunk 1 text", "Chunk 2 text"])
@@ -271,7 +277,7 @@ async def test_db_error_rolls_back_and_propagates():
         file_size=1,
         file_type="application/pdf",
         storage_key=event.storage_key,
-        status="uploaded",
+        status="processing",
     )
     parsed = ParsedDocument(
         file_type="application/pdf",
@@ -281,7 +287,7 @@ async def test_db_error_rolls_back_and_propagates():
     session = AsyncMock()
     session.__aenter__.return_value = session
     doc_repo = AsyncMock()
-    doc_repo.get_by_id.return_value = doc
+    doc_repo.claim_for_processing.return_value = doc
     chunk_repo = AsyncMock()
     chunk_repo.create_many.side_effect = RuntimeError("flush failed")
 
@@ -304,19 +310,23 @@ async def test_db_error_rolls_back_and_propagates():
     session.rollback.assert_awaited_once()
 
 
-async def test_already_processed_document_is_skipped():
+@pytest.mark.parametrize("status", ["processed", "processing", None])
+async def test_unclaimable_document_is_skipped(status):
+    """Not 'uploaded' (already done, another worker has it, or the row is
+    gone): the claim returns None and the pipeline never starts."""
     event = make_event()
-    doc = MagicMock(status="processed")
+    doc = MagicMock(status=status) if status else None
     session = AsyncMock()
     session.__aenter__.return_value = session
     doc_repo = AsyncMock()
+    doc_repo.claim_for_processing.return_value = None
     doc_repo.get_by_id.return_value = doc
     with patch.object(document_worker, "AsyncSessionLocal", return_value=session), patch.object(
         document_worker, "DocumentRepository", return_value=doc_repo
     ), patch.object(document_worker.storage_service, "download_file_to_path") as download:
         await process_document(event)
     download.assert_not_called()
-    assert doc.status == "processed"
+    doc_repo.update.assert_not_awaited()
 
 
 async def test_document_deleted_mid_processing_stops_cleanly(broker, statuses):
@@ -335,9 +345,15 @@ async def test_document_deleted_mid_processing_stops_cleanly(broker, statuses):
     assert statuses == []
 
 
-async def test_vanished_row_during_initial_mark_raises_deleted_error():
-    from sqlalchemy.orm.exc import NoResultFound
+def _integrity_error(sqlstate: str):
+    from sqlalchemy.exc import IntegrityError
 
+    orig = Exception("constraint violated")
+    orig.sqlstate = sqlstate
+    return IntegrityError("INSERT INTO document_chunks ...", {}, orig)
+
+
+async def _process_with_chunk_insert_error(error):
     event = make_event()
     doc = Document(
         id=uuid.UUID(event.document_id),
@@ -347,21 +363,48 @@ async def test_vanished_row_during_initial_mark_raises_deleted_error():
         file_size=1,
         file_type="application/pdf",
         storage_key=event.storage_key,
-        status="uploaded",
+        status="processing",
+    )
+    parsed = ParsedDocument(
+        file_type="application/pdf",
+        text_content="x",
+        chunks=[ParsedChunk(chunk_index=0, content="x", token_count=1)],
     )
     session = AsyncMock()
     session.__aenter__.return_value = session
     doc_repo = AsyncMock()
-    doc_repo.get_by_id.return_value = doc
-    doc_repo.update.side_effect = NoResultFound("row is gone")
+    doc_repo.claim_for_processing.return_value = doc
+    chunk_repo = AsyncMock()
+    chunk_repo.create_many.side_effect = error
 
     with patch.object(document_worker, "AsyncSessionLocal", return_value=session), patch.object(
         document_worker, "DocumentRepository", return_value=doc_repo
-    ), patch.object(document_worker, "DocumentChunkRepository", AsyncMock()):
-        with pytest.raises(document_worker.DocumentDeletedError):
-            await process_document(event)
+    ), patch.object(
+        document_worker, "DocumentChunkRepository", return_value=chunk_repo
+    ), patch.object(
+        document_worker.storage_service, "download_file_to_path"
+    ), patch.object(
+        document_worker.docling_parser, "parse_document", return_value=parsed
+    ), patch.object(
+        document_worker.embedding_service,
+        "generate_embeddings",
+        AsyncMock(return_value=[[0.1] * 768]),
+    ):
+        await process_document(event)
 
-    session.rollback.assert_awaited()
+
+async def test_foreign_key_violation_means_document_was_deleted():
+    with pytest.raises(document_worker.DocumentDeletedError):
+        await _process_with_chunk_insert_error(_integrity_error("23503"))
+
+
+async def test_unique_violation_is_retried_not_treated_as_deleted():
+    """A duplicate chunk is not a deletion: acking it as one would leave the
+    document stuck in 'processing'. It must reach the retry path instead."""
+    from sqlalchemy.exc import IntegrityError
+
+    with pytest.raises(IntegrityError):
+        await _process_with_chunk_insert_error(_integrity_error("23505"))
 
 
 async def test_set_status_leaves_processed_document_alone():
@@ -422,3 +465,75 @@ async def test_stale_message_for_finished_document_does_not_loop(broker):
     assert doc.status == "processed"
     dead = [rk for rk, _ in broker if rk.endswith(".dead")]
     assert dead == [document_worker.dead_letter_queue_name(document_worker.QUEUE_NAME)]
+
+
+async def test_concurrent_deliveries_process_a_document_once(test_engine):
+    """Two copies of the same event (a retried confirm, a re-embed requeue)
+    picked up by two workers at once must not both run the pipeline: the
+    second would re-insert every chunk and double the document's search hits.
+    """
+    factory = async_sessionmaker(bind=test_engine, expire_on_commit=False)
+    async with factory() as session:
+        user = User(email=f"claim-{uuid.uuid4()}@example.com")
+        session.add(user)
+        await session.flush()
+        doc = Document(
+            user_id=user.id,
+            title="t",
+            original_filename="a.pdf",
+            file_size=1,
+            file_type="application/pdf",
+            storage_key="k",
+            status="uploaded",
+        )
+        session.add(doc)
+        await session.commit()
+
+    event = DocumentEvent(
+        event_type=DocumentEventType.DOCUMENT_UPLOADED,
+        document_id=str(doc.id),
+        user_id=str(user.id),
+        storage_key="k",
+    )
+    parsed = ParsedDocument(
+        file_type="application/pdf",
+        text_content="x",
+        chunks=[
+            ParsedChunk(chunk_index=0, content="a", token_count=1),
+            ParsedChunk(chunk_index=1, content="b", token_count=1),
+        ],
+    )
+
+    def slow_parse(*_args):
+        time.sleep(0.3)  # keep both deliveries in flight at the same time
+        return parsed
+
+    try:
+        with patch.object(document_worker, "AsyncSessionLocal", factory), patch.object(
+            document_worker.storage_service, "download_file_to_path"
+        ) as download, patch.object(
+            document_worker.docling_parser, "parse_document", side_effect=slow_parse
+        ), patch.object(
+            document_worker.embedding_service,
+            "generate_embeddings",
+            AsyncMock(return_value=[[0.1] * 768, [0.2] * 768]),
+        ):
+            await asyncio.gather(process_document(event), process_document(event))
+
+        async with factory() as session:
+            chunk_count = (
+                await session.execute(
+                    select(func.count()).where(DocumentChunk.document_id == doc.id)
+                )
+            ).scalar_one()
+            status = (
+                await session.execute(select(Document.status).where(Document.id == doc.id))
+            ).scalar_one()
+
+        assert download.call_count == 1
+        assert chunk_count == 2
+        assert status == "processed"
+    finally:
+        async with factory() as session:
+            await session.execute(delete(User).where(User.id == user.id))
+            await session.commit()
