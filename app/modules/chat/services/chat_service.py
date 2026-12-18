@@ -237,8 +237,8 @@ class ChatService:
         *,
         user_id: uuid.UUID,
         document_id: uuid.UUID,
-        limit: int = 20,
-        offset: int = 0,
+        limit: int,
+        offset: int,
     ) -> list[Conversation]:
         document = await self.document_repository.get_by_id(document_id, user_id)
         if document is None:
@@ -251,11 +251,19 @@ class ChatService:
         )
 
     async def get_messages(
-        self, *, user_id: uuid.UUID, document_id: uuid.UUID, conversation_id: uuid.UUID
+        self,
+        *,
+        user_id: uuid.UUID,
+        document_id: uuid.UUID,
+        conversation_id: uuid.UUID,
+        limit: int,
+        offset: int,
     ) -> list[Message]:
         conversation = await self.conversation_repository.get_by_id(
             conversation_id, user_id
         )
         if conversation is None or conversation.document_id != document_id:
             raise HTTPException(status_code=404, detail="Conversation not found")
-        return await self.conversation_repository.list_messages(conversation.id)
+        return await self.conversation_repository.list_messages(
+            conversation.id, limit=limit, offset=offset
+        )

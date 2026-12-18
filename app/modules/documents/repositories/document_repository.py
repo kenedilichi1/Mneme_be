@@ -26,7 +26,7 @@ class DocumentRepository:
         return result.scalar_one_or_none()
 
     async def get_all_by_user(
-        self, user_id: uuid.UUID, limit: int = 20, offset: int = 0
+        self, user_id: uuid.UUID, *, limit: int, offset: int
     ) -> list[Document]:
         result = await self.db.execute(
             select(Document)

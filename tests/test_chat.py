@@ -1,5 +1,6 @@
 import json
 import uuid
+from datetime import datetime, timedelta, timezone
 
 import pytest
 from httpx import AsyncClient
@@ -305,6 +306,36 @@ async def test_conversation_and_message_endpoints(
     messages = res.json()["data"]
     assert [m["role"] for m in messages] == ["user", "assistant"]
     assert messages[1]["citations"][0]["snippet"] == "apple notes"
+
+
+async def test_message_pagination_reaches_past_the_first_hundred(
+    client: AsyncClient, db_session: AsyncSession
+):
+    token, user = await _login(client, db_session, "chat-long@example.com")
+    doc, _ = await _plant_document(db_session, user, "long", ["apple"])
+    conversation = Conversation(user_id=user.id, document_id=doc.id)
+    db_session.add(conversation)
+    await db_session.flush()
+    start = datetime(2026, 1, 1, tzinfo=timezone.utc)
+    db_session.add_all(
+        Message(
+            conversation_id=conversation.id,
+            role="user" if i % 2 == 0 else "assistant",
+            content=f"m{i}",
+            created_at=start + timedelta(seconds=i),
+        )
+        for i in range(150)
+    )
+    await db_session.flush()
+
+    url = f"/api/v1/documents/{doc.id}/conversations/{conversation.id}/messages"
+
+    res = await client.get(url, params={"offset": 100, "limit": 100}, headers=_headers(token))
+    assert res.status_code == 200, res.text
+    assert [m["content"] for m in res.json()["data"]] == [f"m{i}" for i in range(100, 150)]
+
+    res = await client.get(url, params={"limit": 200}, headers=_headers(token))
+    assert len(res.json()["data"]) == 150
 
 
 # ---------------------------------------------------------------------------

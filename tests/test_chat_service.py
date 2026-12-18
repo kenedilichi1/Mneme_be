@@ -330,7 +330,7 @@ async def test_list_conversations_404_for_foreign_document():
     doc_repo.get_by_id.return_value = None
     with pytest.raises(HTTPException) as exc:
         await service.list_conversations(
-            user_id=uuid.uuid4(), document_id=uuid.uuid4()
+            user_id=uuid.uuid4(), document_id=uuid.uuid4(), limit=20, offset=0
         )
     assert exc.value.status_code == 404
 
@@ -343,6 +343,8 @@ async def test_get_messages_404_when_conversation_not_in_document():
             user_id=uuid.uuid4(),
             document_id=uuid.uuid4(),
             conversation_id=uuid.uuid4(),
+            limit=100,
+            offset=0,
         )
     assert exc.value.status_code == 404
 
