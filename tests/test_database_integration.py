@@ -95,6 +95,6 @@ async def test_document_and_chunks_with_vector(db_session: AsyncSession):
     assert len(chunk.embedding) == 768
 
     # Fetch user documents
-    user_docs = await doc_repo.get_all_by_user(user.id)
+    user_docs = await doc_repo.get_all_by_user(user.id, limit=20, offset=0)
     assert len(user_docs) == 1
     assert user_docs[0].id == created_doc.id

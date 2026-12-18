@@ -38,8 +38,9 @@ class ConversationRepository:
         self,
         user_id: uuid.UUID,
         document_id: uuid.UUID,
-        limit: int = 20,
-        offset: int = 0,
+        *,
+        limit: int,
+        offset: int,
     ) -> list[Conversation]:
         result = await self.db.execute(
             select(Conversation)
@@ -68,8 +69,9 @@ class ConversationRepository:
     async def list_messages(
         self,
         conversation_id: uuid.UUID,
-        limit: int = 100,
-        offset: int = 0,
+        *,
+        limit: int,
+        offset: int,
     ) -> list[Message]:
         """Full message history for a conversation, oldest-first."""
         result = await self.db.execute(

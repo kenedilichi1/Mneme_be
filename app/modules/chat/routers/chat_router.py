@@ -192,5 +192,7 @@ async def list_conversation_messages(
         user_id=current_user.id,
         document_id=document_id,
         conversation_id=conversation_id,
+        limit=limit,
+        offset=offset,
     )
-    return ok(messages[offset : offset + limit], "Messages retrieved")
+    return ok(messages, "Messages retrieved")

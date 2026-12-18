@@ -40,8 +40,9 @@ One rule, stated in `get_db`'s docstring (`app/core/db/db.py`):
 Sanctioned exceptions (each called out at its call site):
 
 1. **`get_security_session`** — rate-limit hits and OTP-lockout counters
-   must survive failed requests, so this session commits unconditionally
-   (including on error paths).
+   must survive failed requests, so this session runs in autocommit mode:
+   each (single-statement) write commits as it executes, including on error
+   paths, and never holds row locks for the rest of the request.
 2. **`DocumentRepository.commit()` in `DocumentService`** — three places:
    - *Oversize at confirm*: persists `status="failed"` even though the
      request ends in 413.

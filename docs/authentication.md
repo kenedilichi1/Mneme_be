@@ -65,7 +65,7 @@ client                          API
 - **Reuse detection**: presenting an already-rotated token means it was
   stolen. The *entire family* of live tokens for that user is revoked
   immediately and the request fails with 401. The revocation runs on the
-  security session so it commits even on the 401 path.
+  autocommit security session so it persists even on the 401 path.
 - `POST /auth/logout` — idempotent: revokes every live refresh token for the
   user (token from cookie or body) and always clears the cookie. Safe to
   call twice, and with no session at all.
@@ -78,9 +78,9 @@ Two independent layers (both Postgres-backed so restarts don't reset them):
    - `OTP_MAX_FAILED_ATTEMPTS` (5) failed verifications open a window of
      `OTP_LOCKOUT_MINUTES` (15).
    - Counters (`failed_otp_attempts`, `otp_attempts_window_started_at`) live
-     on the `users` row and are updated through `get_security_session` —
-     they commit even when the request fails, so a rejected verify still
-     counts.
+     on the `users` row and are updated through `get_security_session`
+     (autocommit) — they persist even when the request fails, so a rejected
+     verify still counts.
    - Correct verification resets the counter.
 2. **Rate limits** (fixed window in the `rate_limits` table), each enforced
    **twice** — per IP and per email, so rotating IPs or sharing an IP can't

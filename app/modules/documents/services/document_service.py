@@ -84,7 +84,7 @@ class DocumentService:
         return public
 
     async def list_documents(
-        self, user_id: uuid.UUID, limit: int = 20, offset: int = 0
+        self, user_id: uuid.UUID, *, limit: int, offset: int
     ) -> list[Document]:
         return await self.document_repository.get_all_by_user(
             user_id, limit=limit, offset=offset
