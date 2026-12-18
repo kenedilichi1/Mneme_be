@@ -77,9 +77,12 @@ uv run python -m scripts.reembed_documents --document-id <uuid>
 # 3. watch worker logs; each document's chunks are replaced atomically
 ```
 
-Safe to re-run: already-queued or processed documents are skipped or
-replaced idempotently. Search may return mixed-quality results while the
-backlog drains.
+Only `processed`, `failed` and `uploaded` documents are requeued. Documents
+mid-processing and uploads that were never confirmed are left alone. Safe to
+re-run: the worker's atomic claim means a duplicate event never processes a
+document twice. Re-queued documents answer chat with 409 until they finish
+processing, and search may return mixed-quality results while the backlog
+drains.
 
 ## Troubleshooting
 
@@ -88,7 +91,7 @@ backlog drains.
 | `AMQPConnectionError: [Errno -5] No address associated with hostname` | `RABBITMQ_URL` host doesn't resolve **where the process runs** (container DNS, VPN, stale hostname) | `dig <host>` on the host; `docker compose exec worker python -c "import socket; print(socket.gethostbyname('<host>'))"`; fix URL → `docker compose up -d --force-recreate server worker` |
 | Confirm returns 503 | broker unreachable at publish time | fix connectivity, retry confirm (idempotent) |
 | Documents stuck in `uploaded` | no worker running | `docker compose up -d worker`, check logs |
-| Documents `failed` | retries exhausted | read `…​.dead` queue / worker logs; fix cause, re-run confirm or `reembed_documents` |
+| Documents `failed` | retries exhausted | read `…​.dead` queue / worker logs; fix cause, then `reembed_documents --document-id <uuid>` (confirm rejects `failed` documents) |
 | Search returns nothing | document not `processed` yet, or wrong account | check `GET /documents/{id}` status; search is user-scoped by design |
 | Worker downloads models on every start | `hf-cache` volume missing/remounted | ensure the compose volume `hf-cache` is mounted at `HF_HOME` |
 | Tests fail: no Docker | testcontainers needs the daemon | start Docker Desktop; first run pulls `pgvector/pgvector:pg18` |

@@ -83,3 +83,26 @@ async def test_requeue_single_document_by_id(db_session):
     await db_session.refresh(second)
     assert first.status == "uploaded"
     assert second.status == "processed"
+
+
+@pytest.mark.asyncio
+async def test_requeue_skips_in_flight_and_unconfirmed_documents(db_session):
+    user = await UserRepository(db_session).create(User(email="reembed-skip@example.com"))
+    docs = {
+        status: await _plant_document(db_session, user, status=status)
+        for status in ("pending_upload", "uploaded", "processing", "processed", "failed")
+    }
+
+    published: list[str] = []
+
+    async def fake_publisher(queue_name: str, message: dict) -> None:
+        published.append(message["document_id"])
+
+    count = await requeue_documents(db_session, fake_publisher, user_id=user.id)
+
+    assert count == 3
+    assert set(published) == {
+        str(docs[s].id) for s in ("uploaded", "processed", "failed")
+    }
+    assert docs["pending_upload"].status == "pending_upload"
+    assert docs["processing"].status == "processing"
