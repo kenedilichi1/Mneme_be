@@ -16,7 +16,7 @@ from testcontainers.community.postgres import PostgresContainer
 
 from app.core.db.base import Base
 import app.core.db.models  # noqa: F401 – registers all models with Base.metadata
-from app.core.db.db import get_db, get_security_session
+from app.core.db.db import get_db, get_security_session, make_security_sessionmaker
 from app.main import app
 
 
@@ -135,15 +135,11 @@ async def isolated_client(test_engine):
                 await session.rollback()
                 raise
 
+    security_session_factory = make_security_sessionmaker(test_engine)
+
     async def _security_session():
-        async with session_factory() as session:
-            try:
-                yield session
-            finally:
-                try:
-                    await session.commit()
-                except Exception:
-                    await session.rollback()
+        async with security_session_factory() as session:
+            yield session
 
     app.dependency_overrides[get_db] = _request_session
     app.dependency_overrides[get_security_session] = _security_session

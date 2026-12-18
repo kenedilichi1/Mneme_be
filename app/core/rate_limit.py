@@ -64,7 +64,13 @@ def get_client_ip(request: Request) -> str:
 async def enforce_rate_limit(
     key: str, limit: int, window_seconds: int, session: AsyncSession
 ) -> None:
-    """Atomically record one hit for `key`; raise 429 when over `limit`."""
+    """Atomically record one hit for `key`; raise 429 when over `limit`.
+
+    `session` must be the autocommit security session: the upsert locks the
+    counter row, and holding that lock until request teardown (after the
+    response is sent) would serialise every request from the same client
+    behind the slowest one, e.g. a streamed chat answer.
+    """
     result = await session.execute(
         _CLAIM_SQL, {"key": key, "window": window_seconds}
     )

@@ -1,13 +1,14 @@
 from collections.abc import AsyncGenerator
 
-import logging
-
 from pgvector.sqlalchemy import Vector  # noqa: F401 – re-exported for model use
-from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker, create_async_engine
+from sqlalchemy.ext.asyncio import (
+    AsyncEngine,
+    AsyncSession,
+    async_sessionmaker,
+    create_async_engine,
+)
 
 from app.core.config import settings
-
-logger = logging.getLogger(__name__)
 
 engine = create_async_engine(
     settings.database_url,
@@ -23,16 +24,23 @@ AsyncSessionLocal = async_sessionmaker(
     autocommit=False,
 )
 
-# Dedicated session factory for rate-limit / OTP-lockout counters. It commits
-# independently of the request transaction so attempt counters survive failed
-# requests (a 4xx raised from a route would roll back the request session).
-# This is the documented exception to "get_db owns the commit" (MNE-23).
-SecuritySessionLocal = async_sessionmaker(
-    bind=engine,
-    expire_on_commit=False,
-    autoflush=False,
-    autocommit=False,
-)
+# Autocommit session factory for rate-limit / OTP-lockout / token-reuse
+# writes. Each statement commits as it executes, so counters survive failed
+# requests (a 4xx raised from a route would roll back the request session)
+# and never hold row locks past the write. Only use it for single-statement
+# writes: multi-statement work here is not atomic. This is the documented
+# exception to "get_db owns the commit" (MNE-23).
+def make_security_sessionmaker(
+    bind: AsyncEngine,
+) -> async_sessionmaker[AsyncSession]:
+    return async_sessionmaker(
+        bind=bind.execution_options(isolation_level="AUTOCOMMIT"),
+        expire_on_commit=False,
+        autoflush=False,
+    )
+
+
+SecuritySessionLocal = make_security_sessionmaker(engine)
 
 
 async def get_db() -> AsyncGenerator[AsyncSession, None]:
@@ -43,7 +51,7 @@ async def get_db() -> AsyncGenerator[AsyncSession, None]:
     request back. The only sanctioned exceptions are:
 
     1. ``get_security_session`` (below) — rate-limit and OTP-lockout counters
-       must survive failed requests, so they commit on their own session.
+       must survive failed requests, so they use their own autocommit session.
     2. ``DocumentRepository.commit`` in ``DocumentService`` — called out
        explicitly at each call site: the oversized-upload path must
        persist ``status="failed"`` despite raising 413; the normal confirm
@@ -68,19 +76,11 @@ async def get_db() -> AsyncGenerator[AsyncSession, None]:
 
 
 async def get_security_session() -> AsyncGenerator[AsyncSession, None]:
-    """Session for rate-limit hits and OTP lockout counters.
+    """Autocommit session for rate-limit hits, OTP-lockout counters and
+    refresh-token reuse revocation.
 
-    Commits unconditionally — even when the request ends in an error — so a
-    failed verify still counts toward the lockout (MNE-11 / MNE-23).
+    Every write commits immediately, even when the request then fails, so a
+    rejected verify still counts toward the lockout (MNE-11 / MNE-23).
     """
     async with SecuritySessionLocal() as session:
-        try:
-            yield session
-        finally:
-            try:
-                await session.commit()
-            except Exception:
-                await session.rollback()
-                logger.exception(
-                    "Could not persist security counters; counter update lost"
-                )
+        yield session

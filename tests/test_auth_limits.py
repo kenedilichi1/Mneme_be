@@ -3,11 +3,15 @@
 import asyncio
 import uuid
 
+from fastapi import HTTPException
 from httpx import AsyncClient
 from sqlalchemy import text
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
 from app.core.config import settings
+from app.core.rate_limit import enforce_rate_limit
+from app.main import app
+from app.modules.auth.dependencies.auth_dependency import get_current_user
 from app.modules.auth.models.otp_code_model import OtpCode
 from app.modules.auth.services.secrets import hash_otp_code, otp_expiry
 from app.modules.user.models.user_model import User
@@ -289,3 +293,54 @@ async def test_parallel_wrong_guesses_cannot_exceed_the_limit(
             )
         ).scalar_one()
     assert attempts <= settings.OTP_MAX_FAILED_ATTEMPTS
+
+
+async def test_global_rate_limit_does_not_block_concurrent_requests(
+    isolated_client: AsyncClient, test_engine
+):
+    """The global limiter must not hold its counter row lock while the
+    request runs.
+
+    Request-scoped yield dependencies tear down after the response is sent,
+    so a counter upsert left uncommitted until then would serialise every
+    other request from that IP behind this one (e.g. a streamed chat answer).
+    """
+    key = "global:ip:127.0.0.1"  # httpx ASGITransport's client address
+    probe_error: Exception | None = None
+    probe_ran = False
+
+    async def concurrent_request_from_same_ip() -> None:
+        # Runs mid-request, after the router-level global limiter, and records
+        # a hit for the same key the way a second request from this IP would.
+        nonlocal probe_error, probe_ran
+        probe_ran = True
+        factory = async_sessionmaker(bind=test_engine, expire_on_commit=False)
+        try:
+            async with factory() as session:
+                await session.execute(text("SET LOCAL lock_timeout = '2s'"))
+                await enforce_rate_limit(key, 10_000, 60, session)
+                await session.commit()
+        except Exception as exc:
+            probe_error = exc
+        raise HTTPException(status_code=401, detail="probe")
+
+    app.dependency_overrides[get_current_user] = concurrent_request_from_same_ip
+
+    response = await isolated_client.get(
+        "/api/v1/documents", headers={"Authorization": "Bearer x"}
+    )
+
+    assert response.status_code == 401
+    assert probe_ran, "probe dependency did not run"
+    assert probe_error is None, f"second request blocked on the counter row: {probe_error}"
+
+    # Guards against a vacuous pass: the request and the probe must have
+    # contended for the same row.
+    async with test_engine.connect() as conn:
+        hits = (
+            await conn.execute(
+                text("SELECT hit_count FROM rate_limits WHERE key = :key"),
+                {"key": key},
+            )
+        ).scalar_one()
+    assert hits == 2
