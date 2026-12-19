@@ -68,8 +68,7 @@ app/
     ├── user/               # user model, repository, profile
     ├── documents/          # upload, confirm, delete, chunker, parser, status
     ├── rag/                # search endpoint + vector search service
-    ├── chat/               # document Q&A: Gemini streaming + conversations
-    └── library/            # placeholder endpoints (stubs)
+    └── chat/               # document Q&A: Gemini streaming + conversations
 ```
 
 Each domain module follows the same internal layout:
@@ -151,5 +150,7 @@ All routes are mounted under `/api/v1`; interactive docs at `/docs`.
 | `POST /documents/{id}/query` | grounded answer for one document, streamed as SSE |
 | `GET /documents/{id}/conversations` | past Q&A sessions for a document |
 | `GET /documents/{id}/conversations/{cid}/messages` | one session's messages |
-| `POST /library/query`, `GET /library/conversations` | Stubs (placeholder) |
 | `GET /health` | Liveness probe (unversioned) |
+
+Planned, not yet built: cross-library Q&A over all of a user's documents.
+`conversations.document_id` is already nullable for those sessions.

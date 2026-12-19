@@ -1,6 +1,6 @@
 # Mneme API
 
-Mneme is a backend API that allows users to upload PDF and EPUB documents, ask questions grounded within a single document, and perform cross-library synthesis queries across all their uploaded documents.
+Mneme is a backend API that allows users to upload PDF and EPUB documents, and ask questions grounded within a single document. Cross-library synthesis queries across all of a user's documents are planned.
 
 ## Tech Stack
 
@@ -40,7 +40,6 @@ The project uses a domain-driven structure:
 │   └── modules/        # Domain modules (routes, business logic, models)
 │       ├── auth/
 │       ├── documents/
-│       ├── library/
 │       ├── rag/
 │       └── user/
 ├── docs/               # Architecture & operational documentation
