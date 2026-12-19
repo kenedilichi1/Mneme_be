@@ -142,10 +142,8 @@ def test_parse_pdf_document(parser):
 
     try:
         parsed = parser.parse_document(pdf_path, mime_type="application/pdf")
-        assert parsed.file_type == "application/pdf"
         assert parsed.page_count == 1
         assert len(parsed.chunks) > 0
-        assert "Docling PDF Parser Unit Test" in parsed.text_content
         first_chunk = parsed.chunks[0]
         assert first_chunk.chunk_index == 0
         assert "Docling PDF Parser Unit Test" in first_chunk.content
@@ -165,9 +163,8 @@ def test_parse_epub_document(parser):
     try:
         create_sample_epub(epub_path)
         parsed = parser.parse_document(epub_path, mime_type="application/epub+zip")
-        assert parsed.file_type == "application/epub+zip"
         assert len(parsed.chunks) >= 2
-        assert "Docling parses EPUB files properly" in parsed.text_content
+        assert "Docling parses EPUB files properly" in " ".join(c.content for c in parsed.chunks)
 
         chunk_1 = parsed.chunks[0]
         assert "Chapter 1: Overview" in (chunk_1.section_title or "") or "Overview" in (chunk_1.section_title or "")
@@ -202,16 +199,7 @@ def test_unsupported_document_type(parser):
 def test_file_not_found(parser):
     missing_path = Path("/nonexistent/file.pdf")
     with pytest.raises(FileNotFoundError):
-        parser.parse_document(missing_path)
-
-
-def test_resolve_input_format(parser):
-    from docling.datamodel.base_models import InputFormat
-
-    assert parser.resolve_input_format("test.pdf") == InputFormat.PDF
-    assert parser.resolve_input_format("test.epub") == InputFormat.EPUB
-    assert parser.resolve_input_format("doc.xyz", mime_type="application/pdf") == InputFormat.PDF
-    assert parser.resolve_input_format("doc.xyz", mime_type="application/epub+zip") == InputFormat.EPUB
+        parser.parse_document(missing_path, mime_type="application/pdf")
 
 
 class WhitespaceTokenizer:
@@ -298,9 +286,9 @@ def test_parse_pdf_across_page_batches(tmp_path):
     parsed = parser.parse_document(pdf_path, mime_type="application/pdf")
 
     assert parsed.page_count == 3
-    assert parsed.file_type == "application/pdf"
+    all_text = " ".join(c.content for c in parsed.chunks)
     for text in ("alpha content", "beta content", "gamma content"):
-        assert text in parsed.text_content
+        assert text in all_text
     # Gapless index across the chunks produced by every batch
     assert [c.chunk_index for c in parsed.chunks] == list(range(len(parsed.chunks)))
     assert all(1 <= c.page_number <= 3 for c in parsed.chunks if c.page_number)

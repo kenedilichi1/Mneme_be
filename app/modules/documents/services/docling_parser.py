@@ -3,13 +3,13 @@ from functools import lru_cache
 from pathlib import Path
 from typing import List, Optional
 
-from pydantic import BaseModel, ConfigDict
+from pydantic import BaseModel
 from docling.chunking import HybridChunker
 from docling.datamodel.accelerator_options import AcceleratorOptions
 from docling.datamodel.base_models import InputFormat
 from docling.datamodel.document import DoclingDocument
 from docling.datamodel.pipeline_options import PdfPipelineOptions
-from docling.document_converter import DocumentConverter, PdfFormatOption, EpubFormatOption
+from docling.document_converter import DocumentConverter, PdfFormatOption
 
 from app.core.config import settings
 
@@ -36,18 +36,10 @@ class ParsedChunk(BaseModel):
     section_title: Optional[str] = None
     token_count: int
 
-    model_config = ConfigDict(from_attributes=True)
-
 
 class ParsedDocument(BaseModel):
-    title: Optional[str] = None
-    author: Optional[str] = None
     page_count: Optional[int] = None
-    file_type: str
-    text_content: str
     chunks: List[ParsedChunk] = []
-
-    model_config = ConfigDict(from_attributes=True)
 
 
 class UnsupportedDocumentTypeError(ValueError):
@@ -73,11 +65,6 @@ class DoclingParserService:
     MIME_TYPE_MAP: dict[str, InputFormat] = {
         "application/pdf": InputFormat.PDF,
         "application/epub+zip": InputFormat.EPUB,
-    }
-
-    EXTENSION_MAP: dict[str, InputFormat] = {
-        ".pdf": InputFormat.PDF,
-        ".epub": InputFormat.EPUB,
     }
 
     def __init__(
@@ -119,22 +106,14 @@ class DoclingParserService:
             )
         return self._tokenizer
 
-    def resolve_input_format(
-        self, file_path: Path | str, mime_type: Optional[str] = None
-    ) -> InputFormat:
-        path = Path(file_path)
-
-        if mime_type and mime_type.lower() in self.MIME_TYPE_MAP:
+    def _input_format(self, mime_type: str) -> InputFormat:
+        try:
             return self.MIME_TYPE_MAP[mime_type.lower()]
-
-        ext = path.suffix.lower()
-        if ext in self.EXTENSION_MAP:
-            return self.EXTENSION_MAP[ext]
-
-        raise UnsupportedDocumentTypeError(
-            f"Unsupported file type for parsing: filename='{path.name}', mime_type='{mime_type}'. "
-            f"Docling parsing layer currently supports PDF and EPUB files."
-        )
+        except KeyError:
+            raise UnsupportedDocumentTypeError(
+                f"Unsupported file type for parsing: mime_type='{mime_type}'. "
+                f"Docling parsing layer currently supports PDF and EPUB files."
+            ) from None
 
     def _convert_in_batches(
         self, path: Path, input_format: InputFormat
@@ -178,28 +157,17 @@ class DoclingParserService:
             raise ValueError(f"Docling produced no pages for document: {path.name}")
         return documents
 
-    def parse_document(
-        self, file_path: Path | str, mime_type: Optional[str] = None
-    ) -> ParsedDocument:
+    def parse_document(self, file_path: Path | str, mime_type: str) -> ParsedDocument:
         path = Path(file_path)
         if not path.exists():
             raise FileNotFoundError(f"Document file not found: {path}")
 
-        input_format = self.resolve_input_format(path, mime_type)
+        input_format = self._input_format(mime_type)
         logger.info("Parsing %s document with Docling: %s", input_format.value, path)
 
         documents = self._convert_in_batches(path, input_format)
 
-        text_content = "\n\n".join(
-            doc.export_to_markdown() for doc in documents
-        ).strip()
-
         page_count = sum(len(doc.pages) for doc in documents) or None
-
-        title = None
-        author = None
-        if hasattr(documents[0], "name") and documents[0].name:
-            title = documents[0].name
 
         chunks: List[ParsedChunk] = []
         for doc in documents:
@@ -224,24 +192,7 @@ class DoclingParserService:
                         )
                     )
 
-        inferred_mime_type = (
-            mime_type
-            if mime_type
-            else (
-                "application/pdf"
-                if input_format == InputFormat.PDF
-                else "application/epub+zip"
-            )
-        )
-
-        return ParsedDocument(
-            title=title,
-            author=author,
-            page_count=page_count,
-            file_type=inferred_mime_type,
-            text_content=text_content,
-            chunks=chunks,
-        )
+        return ParsedDocument(page_count=page_count, chunks=chunks)
 
     def _extract_page_number(self, doc_chunk) -> Optional[int]:
         if not hasattr(doc_chunk, "meta") or not doc_chunk.meta:
