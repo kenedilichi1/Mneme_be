@@ -66,6 +66,13 @@ client                          API
   stolen. The *entire family* of live tokens for that user is revoked
   immediately and the request fails with 401. The revocation runs on the
   autocommit security session so it persists even on the 401 path.
+  - **Grace window** (`refresh_reuse_grace_seconds`, 30 s): a token revoked
+    less than this long ago is treated as a concurrent refresh (two tabs
+    sending the same cookie), not theft. The late request gets 401 but the
+    family survives, so the winner's fresh token stays valid. A client that
+    gets 401 from refresh should retry once: the browser already holds the
+    rotated cookie. Trade-off: a stolen token replayed within the window is
+    still rejected but does not trigger family revocation.
 - `POST /auth/logout` — idempotent: revokes every live refresh token for the
   user (token from cookie or body) and always clears the cookie. Safe to
   call twice, and with no session at all.

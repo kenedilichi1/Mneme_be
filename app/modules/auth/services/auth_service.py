@@ -131,6 +131,11 @@ class AuthService:
         # cannot both rotate it.
         claimed = await self.refresh_token_repo.claim_for_rotation(token.id)
         if not claimed:
+            if await self._revoked_moments_ago(token.id):
+                # Another request with this same token (a second tab) rotated
+                # it just now. That is a race, not theft: reject this one but
+                # keep the family, or the winner's fresh token dies too.
+                raise self._invalid_refresh_token()
             # Reuse of a rotated/logged-out token — assume theft and revoke the
             # whole family. The 401 that follows would roll back the request
             # session, so the revocation runs on the security session instead.
@@ -171,6 +176,11 @@ class AuthService:
             )
         )
         return raw_token
+
+    async def _revoked_moments_ago(self, token_id) -> bool:
+        revoked_at = await self.refresh_token_repo.get_revoked_at(token_id)
+        grace = timedelta(seconds=settings.refresh_reuse_grace_seconds)
+        return revoked_at is not None and datetime.now(timezone.utc) - revoked_at < grace
 
     @staticmethod
     def _invalid_refresh_token() -> HTTPException:
