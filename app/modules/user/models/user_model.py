@@ -1,8 +1,6 @@
-import uuid
-from datetime import datetime, timezone
+from datetime import datetime
 
-from sqlalchemy import String, Integer, ForeignKey, DateTime, Index, UniqueConstraint, func, literal_column
-from sqlalchemy.dialects.postgresql import UUID
+from sqlalchemy import String, Integer, DateTime, Index, func, literal_column
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
 from app.core.db.base_class import BaseModel

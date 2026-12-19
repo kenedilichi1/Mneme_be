@@ -52,9 +52,4 @@ def get_chat_service(
     )
 
 
-ConversationRepositoryDep = Annotated[
-    ConversationRepository, Depends(get_conversation_repository)
-]
-MessageRepositoryDep = Annotated[MessageRepository, Depends(get_message_repository)]
-GeminiServiceDep = Annotated[GeminiService, Depends(get_gemini_service)]
 ChatServiceDep = Annotated[ChatService, Depends(get_chat_service)]

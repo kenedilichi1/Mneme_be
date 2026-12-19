@@ -15,14 +15,6 @@ class DocumentChunkRepository:
         await self.db.flush()
         return chunks
 
-    async def get_by_document_id(self, document_id: uuid.UUID) -> list[DocumentChunk]:
-        result = await self.db.execute(
-            select(DocumentChunk)
-            .where(DocumentChunk.document_id == document_id)
-            .order_by(DocumentChunk.chunk_index.asc())
-        )
-        return list(result.scalars().all())
-
     async def delete_by_document_id(self, document_id: uuid.UUID) -> None:
         await self.db.execute(
             delete(DocumentChunk).where(DocumentChunk.document_id == document_id)

@@ -10,7 +10,7 @@ from app.modules.auth.repositories.otp_code_repository import OtpCodeRepository
 from app.modules.auth.repositories.refresh_token_repository import RefreshTokenRepository
 from app.modules.auth.services.auth_service import AuthService
 from app.modules.auth.services.secrets import decode_access_token
-from app.modules.user.dependencies import UserServiceDep
+from app.modules.user.dependencies.user_dependency import UserServiceDep
 from app.modules.user.models.user_model import User
 
 
@@ -38,8 +38,6 @@ def get_auth_service(
     return AuthService(otp_code_repo, user_service, email_service, refresh_token_repo)
 
 
-OtpCodeRepositoryDep = Annotated[OtpCodeRepository, Depends(get_otp_code_repository)]
-EmailServiceDep = Annotated[EmailService, Depends(get_email_service)]
 AuthServiceDep = Annotated[AuthService, Depends(get_auth_service)]
 
 

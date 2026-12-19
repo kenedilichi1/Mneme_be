@@ -5,7 +5,7 @@ from fastapi import APIRouter, Query
 
 from app.core.responses import COMMON_ERRORS, SuccessEnvelope, error_responses, ok
 from app.modules.auth.dependencies.auth_dependency import CurrentUserDep
-from app.modules.rag.dependencies import VectorSearchServiceDep
+from app.modules.rag.dependencies.rag_dependency import VectorSearchServiceDep
 from app.modules.rag.services.vector_search_service import ChunkSearchResult, SearchMode
 
 search_router = APIRouter()

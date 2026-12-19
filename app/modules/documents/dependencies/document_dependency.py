@@ -30,6 +30,4 @@ def get_document_service(
 
 
 DocumentRepositoryDep = Annotated[DocumentRepository, Depends(get_document_repository)]
-StorageServiceDep = Annotated[StorageService, Depends(get_storage_service)]
-RabbitMQDep = Annotated[RabbitMQ, Depends(get_rabbitmq)]
 DocumentServiceDep = Annotated[DocumentService, Depends(get_document_service)]

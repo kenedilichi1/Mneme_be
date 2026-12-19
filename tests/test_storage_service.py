@@ -1,14 +1,10 @@
-import sys
 from unittest.mock import MagicMock
 
+import app.core.storage.storage_service as storage_module
 from app.core.storage.storage_service import (
     _LazyStorageService,
     storage_service,
 )
-
-# The package attribute `app.core.storage.storage_service` is the proxy object
-# (shadowing the submodule name), so grab the real module from sys.modules.
-storage_module = sys.modules["app.core.storage.storage_service"]
 
 
 def test_module_level_storage_service_is_lazy() -> None:

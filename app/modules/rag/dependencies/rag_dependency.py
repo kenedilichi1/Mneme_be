@@ -34,12 +34,6 @@ def get_vector_search_service(
     )
 
 
-DocumentChunkRepositoryDep = Annotated[
-    DocumentChunkRepository, Depends(get_document_chunk_repository)
-]
-EmbeddingServiceDep = Annotated[
-    EmbeddingService, Depends(get_embedding_service)
-]
 VectorSearchServiceDep = Annotated[
     VectorSearchService, Depends(get_vector_search_service)
 ]

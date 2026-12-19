@@ -1,6 +1,5 @@
 from collections.abc import AsyncGenerator
 
-from pgvector.sqlalchemy import Vector  # noqa: F401 – re-exported for model use
 from sqlalchemy.ext.asyncio import (
     AsyncEngine,
     AsyncSession,

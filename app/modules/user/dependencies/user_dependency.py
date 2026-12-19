@@ -17,5 +17,4 @@ def get_user_service(
     return UserService(user_repository)
 
 
-UserRepositoryDep = Annotated[UserRepository, Depends(get_user_repository)]
 UserServiceDep = Annotated[UserService, Depends(get_user_service)]
