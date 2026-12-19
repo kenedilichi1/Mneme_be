@@ -35,7 +35,7 @@ Credentials: `B2_KEY_ID` (application key ID) + `B2_APPLICATION_KEY`
 | `generate_upload_url(storage_key, content_type)` | create document | presigned **PUT**, valid `UPLOAD_URL_EXPIRE_SECONDS` (900s). The exact headers returned to the client are part of the signature and must be sent unchanged |
 | `get_file_size(storage_key)` | confirm upload | `HEAD`; `None` means the client never uploaded |
 | `get_download_url(storage_key)` | (client download) | presigned GET |
-| `download_file_to_path(key, path)` | worker | full object download to a temp file for Docling |
+| `download_file_to_path(key, path)` | worker | streamed download to a temp file for Docling, capped at `MAX_UPLOAD_BYTES` |
 | `delete_file(key)` | oversize / delete document | best-effort after the DB commit |
 
 ## Size enforcement
@@ -56,7 +56,11 @@ the commit.**
 - Delete: row deleted + committed first; a storage delete failure only logs
   a warning — the orphan object is left for a cleanup job, never reported as
   a failed deletion ([document-pipeline.md](document-pipeline.md#deletion--delete-apiv1documentsid)).
-- Worker download failure is a retryable error (normal retry ladder).
+- Worker download failure is a retryable error (normal retry ladder), except
+  a missing object or one over `MAX_UPLOAD_BYTES`, which fail the document
+  immediately. The cap is enforced on the bytes read, because the presigned
+  PUT URL stays valid after confirm and does not sign `Content-Length`: the
+  object can be overwritten with a much larger file before the worker runs.
 
 ## Credentials
 

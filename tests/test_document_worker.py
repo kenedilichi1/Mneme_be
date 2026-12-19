@@ -234,6 +234,21 @@ async def test_missing_file_in_storage_is_permanent(broker, statuses):
     assert statuses == ["failed"]
 
 
+async def test_oversized_file_in_storage_is_permanent(broker, statuses):
+    from app.core.storage.b2_storage import FileTooLargeError
+
+    message = make_message(make_event())
+    with patch.object(
+        document_worker,
+        "process_document",
+        AsyncMock(side_effect=FileTooLargeError("too big")),
+    ):
+        await handle_message(message)
+    assert broker == []
+    assert statuses == ["failed"]
+    message.ack.assert_awaited_once()
+
+
 async def test_redelivery_counts_as_attempt_without_reprocessing(broker, statuses):
     message = make_message(make_event(), redelivered=True)
     process = AsyncMock()
