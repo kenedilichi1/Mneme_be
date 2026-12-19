@@ -19,7 +19,6 @@ Everything beyond this README lives in [`docs/`](docs/):
 | [architecture.md](docs/architecture.md) | system overview, module map, API surface |
 | [authentication.md](docs/authentication.md) | OTP login, tokens, rate limits, key rotation |
 | [document-pipeline.md](docs/document-pipeline.md) | upload → worker → searchable, status lifecycle |
-| [document-upload-implementation.md](docs/document-upload-implementation.md) | detailed walkthrough of the upload feature's implementation |
 | [search.md](docs/search.md) | embeddings, chunking, search modes, indexes |
 | [configuration.md](docs/configuration.md) | every env var + production validation |
 | [database.md](docs/database.md) | schema, transaction policy, migrations |
