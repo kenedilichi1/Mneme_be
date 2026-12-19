@@ -51,6 +51,7 @@ Derived values (not set directly):
 | `otp_expire_minutes` | `10` | OTP lifetime |
 | `jwt_expire_minutes` | `15` | access-token lifetime |
 | `refresh_token_expire_days` | `30` | refresh-token lifetime |
+| `refresh_reuse_grace_seconds` | `30` | a rotated token replayed within this window is a concurrent refresh (rejected, family kept), not theft |
 | `refresh_cookie_name` | `mneme_refresh` | browser refresh-token cookie name (httpOnly, `Path=/api/v1/auth`) |
 | `refresh_cookie_samesite` | `lax` | `lax` / `strict` / `none`. `none` requires HTTPS and always sets `Secure` — use only when the web app is on another registrable domain |
 

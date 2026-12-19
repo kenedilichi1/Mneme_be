@@ -1,4 +1,5 @@
 import uuid
+from datetime import datetime
 
 from sqlalchemy import delete, func, select, update
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -35,6 +36,13 @@ class RefreshTokenRepository:
             .values(revoked_at=utcnow())
         )
         return result.rowcount == 1
+
+    async def get_revoked_at(self, token_id: uuid.UUID) -> datetime | None:
+        """Current revocation time, read from the row (not the identity map)."""
+        result = await self.db.execute(
+            select(RefreshToken.revoked_at).where(RefreshToken.id == token_id)
+        )
+        return result.scalar_one_or_none()
 
     async def revoke_all_for_user(self, user_id: uuid.UUID) -> None:
         """Revoke every live token of a user (used on rotation reuse)."""

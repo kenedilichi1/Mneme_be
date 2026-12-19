@@ -68,6 +68,19 @@ async def _user_tokens(db_session: AsyncSession, user_id) -> list[RefreshToken]:
     return list(result.scalars())
 
 
+async def _backdate_rotation(db_session: AsyncSession, raw_token: str) -> None:
+    """Move a rotated token's revocation outside the reuse grace window."""
+    token = (
+        await db_session.execute(
+            select(RefreshToken).where(
+                RefreshToken.token_hash == hashlib.sha256(raw_token.encode()).hexdigest()
+            )
+        )
+    ).scalar_one()
+    token.revoked_at = utcnow() - timedelta(seconds=settings.refresh_reuse_grace_seconds + 1)
+    await db_session.flush()
+
+
 def _set_cookie_header(res) -> str:
     return "; ".join(res.headers.get_list("set-cookie"))
 
@@ -117,13 +130,35 @@ async def test_refresh_rotates_and_rejects_reuse(
     )
     assert me.status_code == 200
 
-    # Replaying the old refresh token is reuse: rejected, and the whole
-    # family (including the just-issued token) is revoked
+    # Replaying the old refresh token after the grace window is reuse:
+    # rejected, and the whole family (including the just-issued token) is
+    # revoked
+    await _backdate_rotation(db_session, t1)
     reuse = await _refresh(client, t1)
     assert reuse.status_code == 401
 
     replay_new = await _refresh(client, second["refresh_token"])
     assert replay_new.status_code == 401
+
+
+async def test_concurrent_refresh_does_not_revoke_the_winners_token(
+    client: AsyncClient, db_session: AsyncSession
+):
+    """Two tabs refresh with the same token at once: one rotates it, the other
+    arrives moments later and finds it revoked. That is a race, not theft —
+    reject the loser, but keep the winner's fresh token alive."""
+    first = await _login(client, db_session, body_delivery=True)
+    t1 = first.json()["data"]["refresh_token"]
+
+    winner = await _refresh(client, t1)
+    assert winner.status_code == 200, winner.text
+    t2 = winner.json()["data"]["refresh_token"]
+
+    loser = await _refresh(client, t1)
+    assert loser.status_code == 401
+
+    still_valid = await _refresh(client, t2)
+    assert still_valid.status_code == 200, still_valid.text
 
 
 async def test_logout_revokes_token_and_is_idempotent(
@@ -218,7 +253,7 @@ async def test_refresh_from_cookie_rotates_and_keeps_token_out_of_body(
     )
     assert me.status_code == 200
 
-    # Replaying the stale cookie is reuse detection: family revoked
+    # Replaying the stale cookie is rejected
     client.cookies.clear()
     client.cookies.set(COOKIE, old_cookie)
     stale = await client.post(f"{AUTH}/refresh", json={})

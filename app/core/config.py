@@ -31,6 +31,10 @@ class Settings(BaseSettings):
     otp_expire_minutes: int = 10
     jwt_expire_minutes: int = 15
     refresh_token_expire_days: int = 30
+    # A rotated token presented again within this window is treated as a
+    # concurrent refresh (two tabs), not theft: rejected, but the family is
+    # kept. Outside it, reuse revokes every live token of the user.
+    refresh_reuse_grace_seconds: int = 30
     # Refresh token delivery for browser clients: an httpOnly cookie scoped to
     # /api/v1/auth, so the token is unreachable from JS (XSS containment).
     # Native clients opt into body delivery per request (docs/authentication.md).
