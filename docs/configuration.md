@@ -29,7 +29,7 @@ Derived values (not set directly):
 | `SQL_ECHO` | `false` | logs every SQL statement. **Rejected in production** |
 | `LOG_LEVEL` | `INFO` | `DEBUG`…`CRITICAL` |
 | `ENVIRONMENT` | `development` | `development` \| `testing` \| `production`; also names the DB and queue |
-| `CORS_ORIGINS` | `["*"]` | JSON list of browser origins. `*` **rejected in production** (and disables credentials) |
+| `CORS_ORIGINS` | `["*"]` | JSON list of browser origins. `*` **rejected in production** and disables credentials, so a web app needs its exact origin here for the refresh cookie ([web-frontend.md](web-frontend.md)) |
 
 ### PostgreSQL
 

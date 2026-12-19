@@ -28,6 +28,46 @@ second dot-separated label (`us-west-004`). A scheme-less value
 Credentials: `B2_KEY_ID` (application key ID) + `B2_APPLICATION_KEY`
 (application key), signature version `s3v4`.
 
+## Bucket CORS (required for the web app)
+
+Browsers upload with the presigned **PUT** and read with the presigned
+**GET** straight against B2, cross-origin. B2 rejects both unless the bucket
+has CORS rules for the web app's origins. Without them the very first
+upload fails in the browser with a CORS error, even though the same URL
+works from `curl`.
+
+Rules (one per environment; list every origin that serves the web app):
+
+```json
+[
+  {
+    "corsRuleName": "mneme-web",
+    "allowedOrigins": ["https://app.example.com", "http://localhost:5173"],
+    "allowedOperations": ["s3_put", "s3_get", "s3_head"],
+    "allowedHeaders": ["content-type", "range"],
+    "exposeHeaders": ["etag", "content-length", "content-range", "accept-ranges"],
+    "maxAgeSeconds": 3600
+  }
+]
+```
+
+- `content-type` must be allowed: it is part of the presigned PUT's
+  signature, so the browser always sends it.
+- `range` plus the exposed `content-range`/`accept-ranges`/`content-length`
+  let pdf.js load large PDFs in pieces instead of downloading the whole
+  file before showing page one.
+
+Apply with the B2 CLI (v4 syntax; this **replaces** the bucket's existing
+rules, so include any you already have):
+
+```bash
+b2 bucket update --cors-rules "$(cat cors-rules.json)" <bucket-name> allPrivate
+b2 bucket get <bucket-name>   # verify corsRules
+```
+
+The B2 web UI's CORS presets don't let you pick these operations and
+headers; use the CLI or the API for custom rules.
+
 ## Operations
 
 | Operation | Where used | Semantics |

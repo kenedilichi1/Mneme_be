@@ -24,6 +24,7 @@ Everything beyond this README lives in [`docs/`](docs/):
 | [database.md](docs/database.md) | schema, transaction policy, migrations |
 | [queue.md](docs/queue.md) | RabbitMQ topology, retries, dead-lettering |
 | [storage.md](docs/storage.md) | B2 presigned URLs, failure semantics |
+| [web-frontend.md](docs/web-frontend.md) | integrating a browser client: CORS, cookies, uploads, streaming chat |
 | [development.md](docs/development.md) | local setup + Swagger walkthrough |
 | [testing.md](docs/testing.md) | test suite, fixtures, E2E test |
 | [operations.md](docs/operations.md) | deployment, runbooks, troubleshooting |
