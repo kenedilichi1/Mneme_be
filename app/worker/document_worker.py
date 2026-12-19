@@ -50,6 +50,8 @@ QUEUE_NAME = DOCUMENT_PROCESSING_QUEUE_NAME
 ATTEMPT_HEADER = "x-attempt"
 MAX_ATTEMPTS = len(RETRY_DELAYS_SECONDS) + 1
 
+FOREIGN_KEY_VIOLATION = "23503"  # Postgres SQLSTATE
+
 # Retrying these can't succeed, so the document fails immediately
 PERMANENT_ERRORS = (UnsupportedDocumentTypeError, ConversionError, DocumentLoadError)
 
@@ -106,24 +108,14 @@ async def process_document(event: DocumentEvent) -> None:
         doc_repo = DocumentRepository(session)
         chunk_repo = DocumentChunkRepository(session)
 
-        document = await doc_repo.get_by_id(doc_id, usr_id)
-        if not document:
-            logger.warning("Document %s not found in database; skipping", doc_id)
+        # Only one delivery may run the pipeline: duplicate events (a retried
+        # confirm, a re-embed requeue) would otherwise process concurrently and
+        # insert every chunk twice.
+        document = await doc_repo.claim_for_processing(doc_id, usr_id)
+        await session.commit()
+        if document is None:
+            await _log_unclaimed(doc_repo, doc_id, usr_id)
             return
-        if document.status == DocumentStatus.PROCESSED.value:
-            logger.info("Document %s already processed; skipping duplicate message", document.id)
-            return
-
-        try:
-            transition(document, DocumentStatus.PROCESSING)
-            await doc_repo.update(document)
-            await session.commit()
-        except (NoResultFound, StaleDataError, IntegrityError) as exc:
-            # Deleted between the lookup above and this write (MNE-21)
-            await session.rollback()
-            raise DocumentDeletedError(
-                f"document {event.document_id} was deleted mid-processing"
-            ) from exc
 
         ext = Path(document.original_filename).suffix or (
             ".pdf" if document.file_type == "application/pdf" else ".epub"
@@ -195,9 +187,11 @@ async def process_document(event: DocumentEvent) -> None:
                 f"document {event.document_id} was deleted mid-processing"
             ) from exc
         except IntegrityError as exc:
-            # Chunk inserts FK the document/user; a cascade delete landing
-            # mid-processing surfaces as a violated FK. Also nothing to retry.
             await session.rollback()
+            if not _is_foreign_key_violation(exc):
+                raise
+            # Chunk inserts FK the document/user; a cascade delete landing
+            # mid-processing surfaces as a violated FK. Nothing to retry.
             raise DocumentDeletedError(
                 f"document {event.document_id} was deleted mid-processing"
             ) from exc
@@ -211,6 +205,26 @@ async def process_document(event: DocumentEvent) -> None:
                     await aiofiles.os.remove(temp_path)
                 except FileNotFoundError:
                     pass
+
+
+def _is_foreign_key_violation(exc: IntegrityError) -> bool:
+    return getattr(exc.orig, "sqlstate", None) == FOREIGN_KEY_VIOLATION
+
+
+async def _log_unclaimed(
+    doc_repo: DocumentRepository, doc_id: uuid.UUID, usr_id: uuid.UUID
+) -> None:
+    document = await doc_repo.get_by_id(doc_id, usr_id)
+    if document is None:
+        logger.warning("Document %s not found in database; skipping", doc_id)
+    elif document.status == DocumentStatus.PROCESSING.value:
+        logger.warning(
+            "Document %s is already being processed; skipping duplicate message", doc_id
+        )
+    else:
+        logger.info(
+            "Document %s is %r, not uploaded; skipping message", doc_id, document.status
+        )
 
 
 async def set_document_status(event: DocumentEvent, status: str) -> None:

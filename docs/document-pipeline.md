@@ -71,11 +71,15 @@ document row isn't visible yet (`get_db` only commits after the response).
 `app/worker/document_worker.py::process_document` (one DB session per job,
 worker owns its own transactions):
 
-1. Load the row (missing → ack and skip; already `processed` → ack and skip,
-   duplicate message).
-2. `uploaded → processing`, commit. If the row vanished between lookup and
-   this write (user deleted it mid-flight), raise `DocumentDeletedError` —
-   the message is acked, nothing is retried.
+1. Claim the row: one `UPDATE … SET status = 'processing' WHERE status =
+   'uploaded' RETURNING`, committed immediately. Only one delivery can win,
+   so duplicate events (a retried confirm, a re-embed requeue) never run the
+   pipeline concurrently. No row back (missing, already `processing` in
+   another worker, `processed`, …) → ack and skip.
+2. If the row vanishes later (user deleted it mid-flight: a stale ORM write
+   or a chunk insert's foreign-key violation), raise `DocumentDeletedError`;
+   the message is acked and nothing is retried. Any other integrity error is
+   retried like a transient failure.
 3. Download the file from B2 to a temp file (the DB row is the source of
    truth, not the message body).
 4. Parse with Docling (`docling_parser`) — PDF and EPUB. PDFs are converted
@@ -86,7 +90,8 @@ worker owns its own transactions):
 5. Chunk with the Nomic tokenizer under `MAX_CHUNK_TOKENS`
    ([search.md](search.md#chunking)).
 6. Embed all chunk texts in one batch, insert `document_chunks` rows
-   (existing chunks are deleted first so re-processing replaces them).
+   (existing chunks are deleted first so re-processing replaces them;
+   `UNIQUE (document_id, chunk_index)` rejects any duplicate insert).
 7. `processing → processed`, commit. Temp file removed in `finally`.
 
 Failures (any step) → `retry_or_fail`: the message is republished to a

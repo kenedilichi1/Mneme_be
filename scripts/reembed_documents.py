@@ -30,13 +30,22 @@ from app.modules.documents.models.document_status import DocumentStatus, transit
 
 Publisher = Callable[[str, dict], Awaitable[None]]
 
+# Never requeue a document a worker is processing right now (it would let a
+# second worker claim it mid-run) or one whose upload was never confirmed (it
+# would skip the size check and process a missing or partial file).
+REQUEUEABLE_STATUSES = (
+    DocumentStatus.PROCESSED.value,
+    DocumentStatus.FAILED.value,
+    DocumentStatus.UPLOADED.value,
+)
+
 
 async def collect_documents(
     session: AsyncSession,
     document_id: Optional[uuid.UUID] = None,
     user_id: Optional[uuid.UUID] = None,
 ) -> list[Document]:
-    stmt = select(Document)
+    stmt = select(Document).where(Document.status.in_(REQUEUEABLE_STATUSES))
     if document_id is not None:
         stmt = stmt.where(Document.id == document_id)
     if user_id is not None:

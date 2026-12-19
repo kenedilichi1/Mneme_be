@@ -2,7 +2,7 @@ import uuid
 from datetime import datetime, timezone
 from typing import Optional, List
 
-from sqlalchemy import Computed, Index, String, Integer, ForeignKey, DateTime
+from sqlalchemy import Computed, Index, String, Integer, ForeignKey, DateTime, UniqueConstraint
 from sqlalchemy.dialects.postgresql import TSVECTOR, UUID
 from sqlalchemy.orm import Mapped, mapped_column, relationship, deferred
 from pgvector.sqlalchemy import Vector
@@ -14,6 +14,13 @@ from app.utils.timezone import utcnow
 class DocumentChunk(BaseModel):
     __tablename__ = "document_chunks"
     __table_args__ = (
+        # One row per chunk position: a duplicate insert (two workers on the
+        # same document) fails instead of doubling search results.
+        UniqueConstraint(
+            "document_id",
+            "chunk_index",
+            name="uq_document_chunks_document_id_chunk_index",
+        ),
         # Approximate nearest-neighbour index for vector search (MNE-19)
         Index(
             "ix_document_chunks_embedding_hnsw",

@@ -152,3 +152,66 @@ def test_email_normalization_migration_merges_case_duplicates(migrated_db: str):
         with pytest.raises(IntegrityError):
             _insert_user(connection, uuid.uuid4(), "DUP@example.com", "2026-07-01 00:00:00+00")
     engine.dispose()
+
+
+# ---------------------------------------------------------------------------
+# Unique (document_id, chunk_index) — duplicate chunks from concurrent workers
+# ---------------------------------------------------------------------------
+
+
+def _insert_chunk(connection, document_id, user_id, chunk_index, content, created_at):
+    chunk_id = uuid.uuid4()
+    connection.execute(
+        text(
+            """
+            INSERT INTO document_chunks
+                (id, document_id, user_id, chunk_index, content, token_count, created_at)
+            VALUES (:id, :document_id, :user_id, :chunk_index, :content, 1, :created_at)
+            """
+        ),
+        {
+            "id": str(chunk_id),
+            "document_id": str(document_id),
+            "user_id": str(user_id),
+            "chunk_index": chunk_index,
+            "content": content,
+            "created_at": created_at,
+        },
+    )
+    return chunk_id
+
+
+def test_unique_chunk_index_migration_drops_duplicates(migrated_db: str):
+    command.downgrade(_alembic_config(migrated_db), "e7c4a9f2b3d1")
+
+    user_id, document_id = uuid.uuid4(), uuid.uuid4()
+    engine = create_engine(migrated_db)
+    with engine.begin() as connection:
+        _insert_user(connection, user_id, "chunks@example.com", "2026-01-01 00:00:00+00")
+        connection.execute(
+            text(
+                """
+                INSERT INTO documents (id, user_id, title, original_filename,
+                    file_size, storage_key, file_type, status, created_at)
+                VALUES (:id, :user_id, 't', 'a.pdf', 1, 'k', 'application/pdf',
+                    'processed', now())
+                """
+            ),
+            {"id": str(document_id), "user_id": str(user_id)},
+        )
+        _insert_chunk(connection, document_id, user_id, 0, "old", "2026-01-01 00:00:00+00")
+        newer = _insert_chunk(connection, document_id, user_id, 0, "new", "2026-01-02 00:00:00+00")
+        single = _insert_chunk(connection, document_id, user_id, 1, "b", "2026-01-01 00:00:00+00")
+
+    command.upgrade(_alembic_config(migrated_db), "head")
+
+    with engine.connect() as connection:
+        remaining = connection.execute(
+            text("SELECT id FROM document_chunks WHERE document_id = :id"),
+            {"id": str(document_id)},
+        ).scalars().all()
+        assert set(remaining) == {newer, single}
+
+        with pytest.raises(IntegrityError):
+            _insert_chunk(connection, document_id, user_id, 1, "dup", "2026-01-03 00:00:00+00")
+    engine.dispose()

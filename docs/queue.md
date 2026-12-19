@@ -31,7 +31,8 @@ so a short retry never queues behind a longer one. With
 
 Published persistent (`PERSISTENT` delivery mode). The worker treats the
 **database row as the source of truth** — the message is only a pointer; a
-missing/deleted row means the message is skipped or acked without work.
+missing/deleted row, or one that isn't `uploaded` (another worker already
+claimed it, or it is done), means the message is acked without work.
 
 Headers: `x-attempt` (int, defaults to 1) counts attempts across retries.
 
