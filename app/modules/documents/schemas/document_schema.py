@@ -4,6 +4,8 @@ from uuid import UUID
 
 from pydantic import BaseModel, Field
 
+from app.modules.documents.models.document_status import DocumentStatus
+
 
 class AllowedFileType(str, Enum):
     PDF = "application/pdf"
@@ -32,7 +34,7 @@ class DocumentPublic(BaseModel):
     file_size: int
     page_count: int | None = None
     file_type: str
-    status: str
+    status: DocumentStatus
     tags: list[str] = []
     created_at: datetime
     url: str | None = Field(

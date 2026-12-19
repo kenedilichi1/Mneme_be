@@ -54,7 +54,7 @@ class DocumentService:
             file_size=payload.file_size,
             file_type=payload.file_type.value,
             storage_key=storage_key,
-            status="pending_upload",
+            status=DocumentStatus.PENDING_UPLOAD,
         )
         document = await self.document_repository.create(document)
         upload_url = await asyncio.to_thread(
