@@ -106,7 +106,7 @@ def test_email_normalization_migration_merges_case_duplicates(migrated_db: str):
     command.downgrade(_alembic_config(migrated_db), "b1c07d2e4a56")
 
     older, loser, solo = uuid.uuid4(), uuid.uuid4(), uuid.uuid4()
-    otp_id = uuid.uuid4()
+    otp_id, document_id, chunk_id = uuid.uuid4(), uuid.uuid4(), uuid.uuid4()
     engine = create_engine(migrated_db)
     with engine.begin() as connection:
         _insert_user(connection, older, "Dup@Example.com", "2026-01-01 00:00:00+00")
@@ -122,6 +122,30 @@ def test_email_normalization_migration_merges_case_duplicates(migrated_db: str):
                 """
             ),
             {"id": str(otp_id), "user_id": str(loser)},
+        )
+        # A processed document of the newer duplicate. Its chunks carry their
+        # own user_id FK (ON DELETE CASCADE), so they must be re-pointed too,
+        # or deleting the loser silently empties the document.
+        connection.execute(
+            text(
+                """
+                INSERT INTO documents (id, user_id, title, original_filename,
+                    file_size, storage_key, file_type, status, created_at)
+                VALUES (:id, :user_id, 't', 'a.pdf', 1, 'k', 'application/pdf',
+                    'processed', now())
+                """
+            ),
+            {"id": str(document_id), "user_id": str(loser)},
+        )
+        connection.execute(
+            text(
+                """
+                INSERT INTO document_chunks
+                    (id, document_id, user_id, chunk_index, content, token_count, created_at)
+                VALUES (:id, :document_id, :user_id, 0, 'c', 1, now())
+                """
+            ),
+            {"id": str(chunk_id), "document_id": str(document_id), "user_id": str(loser)},
         )
 
     command.upgrade(_alembic_config(migrated_db), "head")
@@ -142,6 +166,12 @@ def test_email_normalization_migration_merges_case_duplicates(migrated_db: str):
             {"id": str(otp_id)},
         ).scalar_one()
         assert otp_user == older
+
+        chunk_owner = connection.execute(
+            text("SELECT user_id FROM document_chunks WHERE id = :id"),
+            {"id": str(chunk_id)},
+        ).scalar_one_or_none()
+        assert chunk_owner == older, "chunks were cascaded away with the merged account"
 
         solo_email = connection.execute(
             text("SELECT email FROM users WHERE id = :id"), {"id": str(solo)}

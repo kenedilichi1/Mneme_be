@@ -43,7 +43,10 @@ _RANKED_CTE = """
     )
 """
 
-_CHILD_TABLES = ("otp_codes", "oauth_accounts", "documents")
+# Every table with a user_id FK at this revision. document_chunks carries its
+# own user_id (ON DELETE CASCADE), so leaving it out would delete the chunks of
+# every document moved to the survivor.
+_CHILD_TABLES = ("otp_codes", "oauth_accounts", "documents", "document_chunks")
 
 
 def upgrade() -> None:

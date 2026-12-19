@@ -90,6 +90,7 @@ backlog drains.
 | Documents stuck in `uploaded` | no worker running | `docker compose up -d worker`, check logs |
 | Documents `failed` | retries exhausted | read `…​.dead` queue / worker logs; fix cause, re-run confirm or `reembed_documents` |
 | Search returns nothing | document not `processed` yet, or wrong account | check `GET /documents/{id}` status; search is user-scoped by design |
+| A `processed` document has no search hits or chat context | its chunks were lost (e.g. the email-merge migration `c9e2f1a74b30` before it re-pointed `document_chunks`) | find them with `SELECT id, user_id FROM documents d WHERE status = 'processed' AND NOT EXISTS (SELECT 1 FROM document_chunks c WHERE c.document_id = d.id);` then `reembed_documents --document-id <uuid>` for each (documents that genuinely parsed to zero chunks also show up; re-embedding them is harmless) |
 | Worker downloads models on every start | `hf-cache` volume missing/remounted | ensure the compose volume `hf-cache` is mounted at `HF_HOME` |
 | Tests fail: no Docker | testcontainers needs the daemon | start Docker Desktop; first run pulls `pgvector/pgvector:pg18` |
 | App won't start in production | safety validator | read the raised list — every violated rule is named |
