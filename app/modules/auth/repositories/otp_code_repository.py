@@ -1,4 +1,3 @@
-from typing import Any
 import uuid
 
 from sqlalchemy import select, delete

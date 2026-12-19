@@ -1,7 +1,6 @@
 import asyncio
 from unittest.mock import AsyncMock, patch
 
-import pytest
 
 from app.core.queue import queue as queue_module
 from app.core.queue.queue import EXCHANGE_NAME, RabbitMQ

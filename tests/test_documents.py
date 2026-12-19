@@ -2,11 +2,7 @@ import json
 import pytest
 from pydantic import ValidationError
 
-from app.core.queue.events import (
-    DOCUMENT_PROCESSING_QUEUE_NAME,
-    DocumentEvent,
-    DocumentEventType,
-)
+from app.core.queue.events import DocumentEvent, DocumentEventType
 from app.modules.documents.schemas.document_schema import (
     AllowedFileType,
     DocumentCreate,

@@ -1,8 +1,6 @@
 import asyncio
-import tempfile
 import time
 import uuid
-from pathlib import Path
 from unittest.mock import AsyncMock, MagicMock, patch
 
 import pytest
@@ -47,11 +45,7 @@ async def test_process_document_success():
     )
 
     mock_parsed_doc = ParsedDocument(
-        title="Parsed Title",
-        author="Author",
         page_count=5,
-        file_type="application/pdf",
-        text_content="Sample text content",
         chunks=[
             ParsedChunk(
                 chunk_index=0,
@@ -295,8 +289,6 @@ async def test_db_error_rolls_back_and_propagates():
         status="processing",
     )
     parsed = ParsedDocument(
-        file_type="application/pdf",
-        text_content="x",
         chunks=[ParsedChunk(chunk_index=0, content="x", token_count=1)],
     )
     session = AsyncMock()
@@ -381,8 +373,6 @@ async def _process_with_chunk_insert_error(error):
         status="processing",
     )
     parsed = ParsedDocument(
-        file_type="application/pdf",
-        text_content="x",
         chunks=[ParsedChunk(chunk_index=0, content="x", token_count=1)],
     )
     session = AsyncMock()
@@ -511,8 +501,6 @@ async def test_concurrent_deliveries_process_a_document_once(test_engine):
         storage_key="k",
     )
     parsed = ParsedDocument(
-        file_type="application/pdf",
-        text_content="x",
         chunks=[
             ParsedChunk(chunk_index=0, content="a", token_count=1),
             ParsedChunk(chunk_index=1, content="b", token_count=1),

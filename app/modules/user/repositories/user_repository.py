@@ -17,11 +17,6 @@ class UserRepository:
 
         return user
 
-    async def update(self, user: User) -> User:
-        await self.db.flush()
-        await self.db.refresh(user)
-        return user
-
     async def rollback(self) -> None:
         """Abort the current transaction after a lost signup race.
 

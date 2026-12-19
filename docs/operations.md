@@ -5,7 +5,7 @@ what to do when things break.
 
 ## Deployment
 
-Two long-lived processes, one image (see `Dockerfile`, `README.Docker.md`):
+Two long-lived processes, one image (see `Dockerfile`):
 
 | Process | Command | Scaling |
 |---|---|---|

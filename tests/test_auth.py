@@ -1,4 +1,3 @@
-import pytest
 from app.modules.auth.services.secrets import (
     create_access_token,
     decode_access_token,
@@ -19,7 +18,6 @@ def test_hash_and_verify_otp_code():
     code = "123456"
     hashed = hash_otp_code(code)
 
-    print("hashed:", repr(hashed))
     assert hashed != code
     assert verify_otp_code("123456", hashed) is True
     assert verify_otp_code("654321", hashed) is False

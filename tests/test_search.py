@@ -9,7 +9,7 @@ from app.modules.auth.repositories.otp_code_repository import OtpCodeRepository
 from app.modules.auth.services.secrets import hash_otp_code, otp_expiry
 from app.modules.documents.models.document_chunk_model import DocumentChunk
 from app.modules.documents.models.document_model import Document
-from app.modules.rag.dependencies import get_embedding_service
+from app.modules.rag.dependencies.rag_dependency import get_embedding_service
 from app.modules.user.models.user_model import User
 
 SEARCH = "/api/v1/search"

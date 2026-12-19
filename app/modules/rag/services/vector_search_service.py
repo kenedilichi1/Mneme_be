@@ -2,7 +2,6 @@ import uuid
 from typing import List, Optional
 
 
-from app.modules.documents.models.document_chunk_model import DocumentChunk
 from app.modules.documents.repositories.document_chunk_repository import (
     DocumentChunkRepository,
 )

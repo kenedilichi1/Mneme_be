@@ -20,8 +20,7 @@ from app.main import app
 from app.modules.auth.models.otp_code_model import OtpCode
 from app.modules.auth.repositories.otp_code_repository import OtpCodeRepository
 from app.modules.auth.services.secrets import hash_otp_code, otp_expiry
-from app.modules.documents.models.document_model import Document
-from app.modules.rag.dependencies import get_embedding_service
+from app.modules.rag.dependencies.rag_dependency import get_embedding_service
 from app.modules.user.models.user_model import User
 from app.worker import document_worker
 from app.worker.document_worker import process_document

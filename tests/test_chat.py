@@ -17,7 +17,7 @@ from app.modules.chat.models.message_model import Message
 from app.modules.chat.services.gemini_service import GeminiError
 from app.modules.documents.models.document_chunk_model import DocumentChunk
 from app.modules.documents.models.document_model import Document
-from app.modules.rag.dependencies import get_embedding_service
+from app.modules.rag.dependencies.rag_dependency import get_embedding_service
 from app.modules.user.models.user_model import User
 
 # Deterministic fake-embedder axes (same trick as test_search.py)

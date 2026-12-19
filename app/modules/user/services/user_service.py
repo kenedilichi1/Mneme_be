@@ -53,8 +53,3 @@ class UserService:
         return await self.user_repository.get_by_email(email=user_email)
 
 
-    async def update(
-        self,
-        user: User,
-    ) -> User:
-        return await self.user_repository.update(user)
