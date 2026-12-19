@@ -223,7 +223,7 @@ async def _log_unclaimed(
     document = await doc_repo.get_by_id(doc_id, usr_id)
     if document is None:
         logger.warning("Document %s not found in database; skipping", doc_id)
-    elif document.status == DocumentStatus.PROCESSING.value:
+    elif document.status == DocumentStatus.PROCESSING:
         logger.warning(
             "Document %s is already being processed; skipping duplicate message", doc_id
         )
@@ -233,7 +233,7 @@ async def _log_unclaimed(
         )
 
 
-async def set_document_status(event: DocumentEvent, status: str) -> None:
+async def set_document_status(event: DocumentEvent, status: DocumentStatus) -> None:
     """Update status in a fresh session, independent of any failed processing session.
 
     The caller acks as soon as this returns, so an illegal transition must not
@@ -248,7 +248,7 @@ async def set_document_status(event: DocumentEvent, status: str) -> None:
         )
         if document is None:
             return
-        if document.status == DocumentStatus.PROCESSED.value:
+        if document.status == DocumentStatus.PROCESSED:
             # This document finished while the message was still in flight
             # (a stale redelivery). The success stands: never regress it to
             # "uploaded" (which would requeue a full re-parse) nor record a
@@ -300,14 +300,14 @@ async def retry_or_fail(
         await _publish_to(
             retry_queue_name(QUEUE_NAME, attempt), message, {ATTEMPT_HEADER: attempt + 1}
         )
-        await set_document_status(event, "uploaded")
+        await set_document_status(event, DocumentStatus.UPLOADED)
     else:
         logger.error(
             "Document %s failed after %d attempts (%s); dead-lettering",
             event.document_id, attempt, reason,
         )
         await dead_letter(message, reason)
-        await set_document_status(event, "failed")
+        await set_document_status(event, DocumentStatus.FAILED)
     # Ack only after the retry/dead-letter copy is safely published
     await message.ack()
 
@@ -344,7 +344,7 @@ async def handle_message(message: AbstractIncomingMessage) -> None:
     except Exception as exc:
         if is_permanent_error(exc):
             logger.exception("Document %s failed permanently", event.document_id)
-            await set_document_status(event, "failed")
+            await set_document_status(event, DocumentStatus.FAILED)
             await message.ack()
             return
         logger.exception("Document %s processing error", event.document_id)

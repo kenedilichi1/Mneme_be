@@ -53,9 +53,9 @@ class DocumentRepository:
             .where(
                 Document.id == document_id,
                 Document.user_id == user_id,
-                Document.status == DocumentStatus.UPLOADED.value,
+                Document.status == DocumentStatus.UPLOADED,
             )
-            .values(status=DocumentStatus.PROCESSING.value)
+            .values(status=DocumentStatus.PROCESSING)
             .returning(Document)
         )
         return result.scalar_one_or_none()

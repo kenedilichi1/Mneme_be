@@ -140,7 +140,7 @@ class ChatService:
         document = await self.document_repository.get_by_id(document_id, user_id)
         if document is None:
             raise HTTPException(status_code=404, detail="Document not found")
-        if document.status != DocumentStatus.PROCESSED.value:
+        if document.status != DocumentStatus.PROCESSED:
             raise HTTPException(
                 status_code=409,
                 detail="Document is not ready for questions yet",

@@ -4,14 +4,14 @@ Single source of truth for status *paths* (MNE-22). The database additionally
 enforces status *membership* via ck_documents_status; this module enforces
 from where to where a document may move.
 """
-from enum import Enum
+from enum import StrEnum
 from typing import TYPE_CHECKING
 
 if TYPE_CHECKING:
     from app.modules.documents.models.document_model import Document
 
 
-class DocumentStatus(str, Enum):
+class DocumentStatus(StrEnum):
     PENDING_UPLOAD = "pending_upload"
     UPLOADED = "uploaded"
     PROCESSING = "processing"
@@ -44,17 +44,16 @@ ALLOWED_TRANSITIONS: dict[DocumentStatus, frozenset[DocumentStatus]] = {
 }
 
 
-def transition(document: "Document", new_status: DocumentStatus | str) -> None:
-    """Move `document` to `new_status`, or raise InvalidStatusTransition.
+def transition(document: "Document", target: DocumentStatus) -> None:
+    """Move `document` to `target`, or raise InvalidStatusTransition.
 
     A self-transition is a no-op (idempotent retries stay legal).
     """
     current = DocumentStatus(document.status)
-    target = DocumentStatus(new_status)
     if target is current:
         return
     if target not in ALLOWED_TRANSITIONS[current]:
         raise InvalidStatusTransition(
-            f"Document status cannot move from {current.value!r} to {target.value!r}"
+            f"Document status cannot move from '{current}' to '{target}'"
         )
-    document.status = target.value
+    document.status = target

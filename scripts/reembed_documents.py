@@ -34,9 +34,9 @@ Publisher = Callable[[str, dict], Awaitable[None]]
 # second worker claim it mid-run) or one whose upload was never confirmed (it
 # would skip the size check and process a missing or partial file).
 REQUEUEABLE_STATUSES = (
-    DocumentStatus.PROCESSED.value,
-    DocumentStatus.FAILED.value,
-    DocumentStatus.UPLOADED.value,
+    DocumentStatus.PROCESSED,
+    DocumentStatus.FAILED,
+    DocumentStatus.UPLOADED,
 )
 
 
