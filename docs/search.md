@@ -106,3 +106,15 @@ tsvector until a query actually uses it.
 HNSW is an *approximate* index: it may trade a sliver of recall for large
 speed gains. Tests verify with `EXPLAIN` that both indexes are chosen for
 their queries (`tests/test_search_indexes.py`).
+
+**Requires pgvector ≥ 1.0 (or `hnsw.iterative_scan` enabled).** Every
+search filters by `user_id`. When the planner serves that from the HNSW index,
+which it does on large tables, the index returns the globally nearest
+`hnsw.ef_search` (40) candidates and the filter runs afterwards. Without
+iterative scanning, a user whose chunks are farther from the query than other
+users' chunks gets few or zero results. pgvector 1.0 (shipped in
+`pgvector/pgvector:pg18`) defaults `hnsw.iterative_scan` to `strict_order`,
+which keeps scanning until `LIMIT` rows pass the filter. On an older server
+(e.g. a managed Postgres with pgvector 0.8), set it explicitly:
+`ALTER DATABASE <db> SET hnsw.iterative_scan = strict_order;`.
+`test_filtered_hnsw_scan_returns_the_users_own_chunks` pins this behaviour.
