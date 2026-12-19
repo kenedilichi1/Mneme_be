@@ -9,6 +9,12 @@ from app.core.config import settings
 
 logger = logging.getLogger(__name__)
 
+_DOWNLOAD_CHUNK_BYTES = 1024 * 1024
+
+
+class FileTooLargeError(Exception):
+    """The stored object is larger than the caller's byte limit."""
+
 
 def _region_from_endpoint(endpoint: str) -> str:
     # https://s3.us-west-004.backblazeb2.com -> us-west-004
@@ -83,5 +89,32 @@ class B2Storage:
         except ClientError as e:
             logger.warning("B2 error while deleting file %s: %s", file_name, e)
 
-    def download_file_to_path(self, file_name: str, destination_path: str) -> None:
-        self.client.download_file(self.bucket_name, file_name, destination_path)
+    def download_file_to_path(
+        self, file_name: str, destination_path: str, *, max_bytes: int
+    ) -> None:
+        """Stream the object to disk, refusing anything over `max_bytes`.
+
+        The size checked at confirm time is not enough: the presigned PUT URL
+        stays valid afterwards and does not sign Content-Length, so the object
+        can be overwritten with something far larger before the worker runs.
+        The limit is enforced on the bytes actually read, so there is no gap
+        between a size check and the download.
+        """
+        response = self.client.get_object(Bucket=self.bucket_name, Key=file_name)
+        body = response["Body"]
+        try:
+            if response["ContentLength"] > max_bytes:
+                raise FileTooLargeError(
+                    f"{file_name} is {response['ContentLength']} bytes; limit is {max_bytes}"
+                )
+            written = 0
+            with open(destination_path, "wb") as destination:
+                for chunk in body.iter_chunks(_DOWNLOAD_CHUNK_BYTES):
+                    written += len(chunk)
+                    if written > max_bytes:
+                        raise FileTooLargeError(
+                            f"{file_name} exceeded the {max_bytes} byte limit while downloading"
+                        )
+                    destination.write(chunk)
+        finally:
+            body.close()

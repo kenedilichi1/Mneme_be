@@ -21,7 +21,9 @@ class StorageService:
         self.b2_storage.delete_file(storage_key)
 
     def download_file_to_path(self, storage_key: str, destination_path: str) -> None:
-        self.b2_storage.download_file_to_path(storage_key, destination_path)
+        self.b2_storage.download_file_to_path(
+            storage_key, destination_path, max_bytes=settings.MAX_UPLOAD_BYTES
+        )
 
 
 class _LazyStorageService:

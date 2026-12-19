@@ -81,7 +81,8 @@ worker owns its own transactions):
    the message is acked and nothing is retried. Any other integrity error is
    retried like a transient failure.
 3. Download the file from B2 to a temp file (the DB row is the source of
-   truth, not the message body).
+   truth, not the message body). The download stops at `MAX_UPLOAD_BYTES`;
+   an oversized object fails the document without retrying.
 4. Parse with Docling (`docling_parser`) — PDF and EPUB. PDFs are converted
    in page batches (`DOCLING_PAGE_BATCH_SIZE`) so peak memory stays bounded
    on large documents; provenance keeps global page numbers across batches.

@@ -27,6 +27,7 @@ from app.core.queue.queue import (
     rabbitmq,
     retry_queue_name,
 )
+from app.core.storage.b2_storage import FileTooLargeError
 from app.core.storage.storage_service import storage_service
 from app.modules.documents.models.document_chunk_model import DocumentChunk
 from app.modules.documents.models.document_status import (
@@ -53,7 +54,12 @@ MAX_ATTEMPTS = len(RETRY_DELAYS_SECONDS) + 1
 FOREIGN_KEY_VIOLATION = "23503"  # Postgres SQLSTATE
 
 # Retrying these can't succeed, so the document fails immediately
-PERMANENT_ERRORS = (UnsupportedDocumentTypeError, ConversionError, DocumentLoadError)
+PERMANENT_ERRORS = (
+    UnsupportedDocumentTypeError,
+    ConversionError,
+    DocumentLoadError,
+    FileTooLargeError,
+)
 
 docling_parser = DoclingParserService()
 embedding_service = EmbeddingService()
